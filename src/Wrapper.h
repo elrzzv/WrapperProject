@@ -1,82 +1,42 @@
 #pragma once
 
 #include <functional>
-#include <stdexcept>
 #include <string>
-#include <vector>
-#include <memory>
-#include <algorithm>
+#include <array>
+#include <unordered_map>
 
 #include "WrapperBase.h"
 
-template <typename T, typename... Args>
+template<typename T, typename... Args>
 class Wrapper final : public WrapperBase {
-    static constexpr size_t ARG_COUNT = sizeof...(Args);
-
-    using Func = int (T::*)(Args...);
-
-    Func func;
-    std::function<T&()> get_obj;
-    std::vector<std::string> arg_names;
-    std::vector<int> default_values;
-
-    //вызов с распаковкой параметров
-    template <std::size_t... Indexes>
-    int call_function(const std::array<int, ARG_COUNT>& args, std::index_sequence<Indexes...>) const {
-        return (get_obj().*func)(args[Indexes]...);
-    }
+private:
+    T* obj;
+    int (T::*method)(Args...);
+    std::unordered_map<std::string, int> defaults;
 
 public:
-        Wrapper(T* obj, const Func func, const ArgMap& argList) :
-        func(func),
-        get_obj([obj]() -> T& { return *obj; }) {
+    Wrapper(T* obj, int (T::*method)(Args...),
+           const std::unordered_map<std::string, int>& defaults = {})
+        : obj(obj), method(method), defaults(defaults) {}
 
-        if (argList.size() != ARG_COUNT) {
-            throw std::invalid_argument("Wrong number of arguments");
-        }
-
-        for (const auto& [name, value] : argList) {
-            arg_names.push_back(name);
-            default_values.push_back(value);
-        }
-    }
-
-    // конструктор с shared_ptr
-    Wrapper(std::shared_ptr<T> obj, const Func func, const ArgMap& argList) :
-        func(func),
-        get_obj([obj = std::move(obj)]() -> T& { return *obj; }) {
-
-        if (argList.size() != ARG_COUNT) {
-            throw std::invalid_argument("Wrong number of arguments");
-        }
-
-        for (const auto& [name, value] : argList) {
-            arg_names.push_back(name);
-            default_values.push_back(value);
-        }
-    }
 
     //конструктор копирования
-    Wrapper(const Wrapper& other) :
-        func(other.func),
-        get_obj(other.get_obj),
-        arg_names(other.arg_names),
-        default_values(other.default_values) {}
+    Wrapper(const Wrapper& other)
+        : obj(other.obj), method(other.method), defaults(other.defaults) {}
 
     //конструктор перемещения
-    Wrapper(Wrapper&& other) noexcept :
-        func(other.func),
-        get_obj(std::move(other.get_obj)),
-        arg_names(std::move(other.arg_names)),
-        default_values(std::move(other.default_values)) {}
+    Wrapper(Wrapper&& other) noexcept
+        : obj(other.obj), method(other.method), defaults(std::move(other.defaults)) {
+        other.obj = nullptr;
+        other.method = nullptr;
+    }
 
     //оператор копирования
     Wrapper& operator=(const Wrapper& other) {
         if (this != &other) {
-            func = other.func;
-            get_obj = other.get_obj;
-            arg_names = other.arg_names;
-            default_values = other.default_values;
+            obj = other.obj;
+            method = other.method;
+            defaults = other.defaults;
         }
         return *this;
     }
@@ -84,29 +44,49 @@ public:
     //оператор перемещения
     Wrapper& operator=(Wrapper&& other) noexcept {
         if (this != &other) {
-            func = other.func;
-            get_obj = std::move(other.get_obj);
-            arg_names = std::move(other.arg_names);
-            default_values = std::move(other.default_values);
+            obj = other.obj;
+            method = other.method;
+            defaults = std::move(other.defaults);
+
+            other.obj = nullptr;
+            other.method = nullptr;
         }
         return *this;
     }
 
-    int execute(const ArgMap& args) override {
-        std::array<int, ARG_COUNT> paramValues;
+    int execute(const std::unordered_map<std::string, int>& args) override {
+        std::array<int, sizeof...(Args)> arg_values;
+        fill_args(arg_values, args, std::make_index_sequence<sizeof...(Args)>{});
+        return call_method(arg_values, std::make_index_sequence<sizeof...(Args)>{});
+    }
 
-        for (size_t i = 0; i < ARG_COUNT; i++) {
-            const std::string& argName = arg_names[i];
-            auto it = args.find(argName);
+private:
+    template<std::size_t... I>
+    void fill_args(std::array<int, sizeof...(Args)>& arr,
+                  const std::unordered_map<std::string, int>& args,
+                  std::index_sequence<I...>) const {
+        ((arr[I] = get_arg_value(args, I)), ...);
+    }
 
-            if (it != args.end()) {
-                paramValues[i] = it->second;
-            } else {
-                paramValues[i] = default_values[i];
-            }
+    int get_arg_value(const std::unordered_map<std::string, int>& args,
+                      const size_t index) const {
+        const std::string arg_name = "arg" + std::to_string(index + 1);
+        auto it = args.find(arg_name);
+        if (it != args.end()) {
+            return it->second;
         }
 
-        //вызов с распакованными параметрами
-        return call_function(paramValues, std::make_index_sequence<ARG_COUNT>{});
+        auto def_it = defaults.find(arg_name);
+        if (def_it != defaults.end()) {
+            return def_it->second;
+        }
+
+        return 0;  // значение по умолчанию
+    }
+
+    template<std::size_t... I>
+    int call_method(const std::array<int, sizeof...(Args)>& arr,
+                   std::index_sequence<I...>) const {
+        return (obj->*method)(arr[I]...);
     }
 };
