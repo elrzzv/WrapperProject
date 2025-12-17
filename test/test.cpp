@@ -12,10 +12,9 @@ TEST(WrapperEngineTest, BasicExample) {
     };
 
     TestSubject subj;
-    Wrapper wrapper(&subj, &TestSubject::f3, {{"arg1", 0}, {"arg2", 0}});
-
     Engine engine;
-    engine.register_command(&wrapper, "command1");
+
+    engine.register_command(&subj, &TestSubject::f3, {{"arg1", 0}, {"arg2", 0}}, "command1");
 
     std::any result = engine.execute("command1", {{"arg1", 4}, {"arg2", 5}});
     EXPECT_EQ(std::any_cast<int>(result), 9);
@@ -25,17 +24,16 @@ TEST(WrapperEngineTest, AllSubjectFunctions) {
     Subject subj;
     Engine engine;
 
-    //регистрация функций
-    engine.register_command(new Wrapper(&subj, &Subject::sum, {{"a", 0}, {"b", 0}}), "sum");
-    engine.register_command(new Wrapper(&subj, &Subject::multiply, {{"a", 1}, {"b", 1}, {"c", 1}}), "multiply");
-    engine.register_command(new Wrapper(&subj, &Subject::power, {{"base", 2}, {"exponent", 3}}), "power");
-    engine.register_command(new Wrapper(&subj, &Subject::is_divisible, {{"number", 10}, {"divisor", 2}}), "is_divisible");
-    engine.register_command(new Wrapper(&subj, &Subject::generate_string, {{"count", 5}, {"symbol", static_cast<int>('*')}}), "generate_string");
-    engine.register_command(new Wrapper(&subj, &Subject::average, {{"a", 0}, {"b", 0}}), "average");
-    engine.register_command(new Wrapper(&subj, &Subject::maximum, {{"a", 0}, {"b", 0}, {"c", 0}}), "maximum");
-    engine.register_command(new Wrapper(&subj, &Subject::concatenate, {{"a", 1}, {"b", 2}, {"c", 3}}), "concatenate");
+    engine.register_command(&subj, &Subject::sum, {{"a", 0}, {"b", 0}}, "sum");
+    engine.register_command(&subj, &Subject::multiply, {{"a", 1}, {"b", 1}, {"c", 1}}, "multiply");
+    engine.register_command(&subj, &Subject::power, {{"base", 2}, {"exponent", 3}}, "power");
+    engine.register_command(&subj, &Subject::is_divisible, {{"number", 10}, {"divisor", 2}}, "is_divisible");
+    engine.register_command(&subj, &Subject::generate_string, {{"count", 5}, {"symbol", static_cast<int>('*')}}, "generate_string");
+    engine.register_command(&subj, &Subject::average, {{"a", 0}, {"b", 0}}, "average");
+    engine.register_command(&subj, &Subject::maximum, {{"a", 0}, {"b", 0}, {"c", 0}}, "maximum");
+    engine.register_command(&subj, &Subject::concatenate, {{"a", 1}, {"b", 2}, {"c", 3}}, "concatenate");
 
-    //тестирование всех функций
+    // тестирование всех функций
     EXPECT_EQ(std::any_cast<int>(engine.execute("sum", {{"a", 5}, {"b", 3}})), 8);
     EXPECT_EQ(std::any_cast<int>(engine.execute("multiply", {{"a", 2}, {"b", 3}, {"c", 4}})), 24);
     EXPECT_DOUBLE_EQ(std::any_cast<double>(engine.execute("power", {{"base", 2}, {"exponent", 3}})), 8.0);
@@ -53,12 +51,12 @@ TEST(WrapperEngineTest, DefaultValues) {
     Subject subj;
     Engine engine;
 
-    engine.register_command(new Wrapper(&subj, &Subject::sum, {{"a", 10}, {"b", 20}}), "sum");
+    engine.register_command(&subj, &Subject::sum, {{"a", 10}, {"b", 20}}, "sum");
 
-    //без аргументов
+    // без аргументов
     EXPECT_EQ(std::any_cast<int>(engine.execute("sum", {})), 30);
 
-    //с одним аргументом
+    // с одним аргументом
     EXPECT_EQ(std::any_cast<int>(engine.execute("sum", {{"a", 5}})), 25);
 }
 
@@ -71,8 +69,8 @@ TEST(WrapperEngineTest, CommandCount) {
     Subject subj;
     Engine engine;
 
-    engine.register_command(new Wrapper(&subj, &Subject::sum, {}), "sum");
-    engine.register_command(new Wrapper(&subj, &Subject::multiply, {}), "multiply");
+    engine.register_command(&subj, &Subject::sum, {{"a", 0}, {"b", 0}}, "sum");
+    engine.register_command(&subj, &Subject::multiply, {{"a", 1}, {"b", 1}, {"c", 1}}, "multiply");
 
     EXPECT_EQ(engine.command_count(), 2);
     EXPECT_TRUE(engine.has_command("sum"));

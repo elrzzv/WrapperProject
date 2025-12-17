@@ -34,7 +34,8 @@ int main() {
     Subject subj;
 
     Engine engine;
-    engine.register_command(new Wrapper(&subj, &Subject::f3, {{"arg1", 0}, {"arg2", 0}}), "command1");
+
+    engine.register_command(&subj, &Subject::f3, {{"arg1", 0}, {"arg2", 0}}, "command1");
 
     std::any res = engine.execute("command1", {{"arg1", 4}, {"arg2", 5}});
     print_any(res);
