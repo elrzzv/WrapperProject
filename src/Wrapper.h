@@ -1,60 +1,34 @@
 #pragma once
 
+#include "WrapperBase.h"
 #include <functional>
 #include <string>
 #include <array>
-#include <unordered_map>
+#include <vector>
 
-#include "WrapperBase.h"
-
-template<typename T, typename... Args>
+template<typename T, typename Ret, typename... Args>
 class Wrapper final : public WrapperBase {
-private:
     T* obj;
-    int (T::*method)(Args...);
-    std::unordered_map<std::string, int> defaults;
+    Ret (T::*method)(Args...);
+    ArgList defaults;
+    std::vector<std::string> arg_names;
 
 public:
-    Wrapper(T* obj, int (T::*method)(Args...),
-           const std::unordered_map<std::string, int>& defaults = {})
-        : obj(obj), method(method), defaults(defaults) {}
+    Wrapper(T* obj, Ret (T::*method)(Args...), const ArgList& defaults = {})
+        : obj(obj), method(method), defaults(defaults) {
 
-
-    //конструктор копирования
-    Wrapper(const Wrapper& other)
-        : obj(other.obj), method(other.method), defaults(other.defaults) {}
-
-    //конструктор перемещения
-    Wrapper(Wrapper&& other) noexcept
-        : obj(other.obj), method(other.method), defaults(std::move(other.defaults)) {
-        other.obj = nullptr;
-        other.method = nullptr;
-    }
-
-    //оператор копирования
-    Wrapper& operator=(const Wrapper& other) {
-        if (this != &other) {
-            obj = other.obj;
-            method = other.method;
-            defaults = other.defaults;
+        for (const auto& [name, value] : defaults) {
+            arg_names.push_back(name);
         }
-        return *this;
     }
 
-    //оператор перемещения
-    Wrapper& operator=(Wrapper&& other) noexcept {
-        if (this != &other) {
-            obj = other.obj;
-            method = other.method;
-            defaults = std::move(other.defaults);
+    Wrapper(const Wrapper& other) = default;
+    Wrapper(Wrapper&& other) noexcept = default;
+    Wrapper& operator=(const Wrapper& other) = default;
+    Wrapper& operator=(Wrapper&& other) noexcept = default;
+    ~Wrapper() = default;
 
-            other.obj = nullptr;
-            other.method = nullptr;
-        }
-        return *this;
-    }
-
-    int execute(const std::unordered_map<std::string, int>& args) override {
+    std::any execute(const ArgList& args) override {
         std::array<int, sizeof...(Args)> arg_values;
         fill_args(arg_values, args, std::make_index_sequence<sizeof...(Args)>{});
         return call_method(arg_values, std::make_index_sequence<sizeof...(Args)>{});
@@ -63,30 +37,36 @@ public:
 private:
     template<std::size_t... I>
     void fill_args(std::array<int, sizeof...(Args)>& arr,
-                  const std::unordered_map<std::string, int>& args,
+                  const ArgList& args,
                   std::index_sequence<I...>) const {
         ((arr[I] = get_arg_value(args, I)), ...);
     }
 
-    int get_arg_value(const std::unordered_map<std::string, int>& args,
-                      const size_t index) const {
-        const std::string arg_name = "arg" + std::to_string(index + 1);
-        auto it = args.find(arg_name);
-        if (it != args.end()) {
-            return it->second;
+    int get_arg_value(const ArgList& args, size_t index) const {
+        if (index < arg_names.size()) {
+            const std::string arg_name = arg_names[index];
+
+            // Ищем в переданных аргументах
+            for (const auto& [name, value] : args) {
+                if (name == arg_name) {
+                    return value;
+                }
+            }
+
+            // Ищем в значениях по умолчанию
+            for (const auto& [name, value] : defaults) {
+                if (name == arg_name) {
+                    return value;
+                }
+            }
         }
 
-        auto def_it = defaults.find(arg_name);
-        if (def_it != defaults.end()) {
-            return def_it->second;
-        }
-
-        return 0;  // значение по умолчанию
+        return 0;
     }
 
     template<std::size_t... I>
-    int call_method(const std::array<int, sizeof...(Args)>& arr,
-                   std::index_sequence<I...>) const {
+    std::any call_method(const std::array<int, sizeof...(Args)>& arr,
+                        std::index_sequence<I...>) const {
         return (obj->*method)(arr[I]...);
     }
 };

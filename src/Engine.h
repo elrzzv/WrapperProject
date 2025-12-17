@@ -1,14 +1,14 @@
 #pragma once
 
-#include <memory>
-#include <stdexcept>
-#include <string>
-#include <unordered_map>
-
 #include "Wrapper.h"
+#include <vector>
+#include <string>
+#include <stdexcept>
+#include <any>
+#include <utility>
 
 class Engine {
-    std::unordered_map<std::string, WrapperBase*> commands;
+    std::vector<std::pair<std::string, WrapperBase*>> commands;
 
 public:
     Engine() = default;
@@ -17,20 +17,38 @@ public:
     Engine(const Engine&) = delete;
     Engine& operator=(const Engine&) = delete;
 
-    Engine(Engine&&) = default;
-    Engine& operator=(Engine&&) = default;
-
-    template<typename T, typename... Args>
-    void register_command(Wrapper<T, Args...>* wrapper, const std::string& name) {
-        commands[name] = wrapper;
+    Engine(Engine&& other) noexcept : commands(std::move(other.commands)) {}
+    Engine& operator=(Engine&& other) noexcept {
+        if (this != &other) {
+            commands = std::move(other.commands);
+        }
+        return *this;
     }
 
-    int execute(const std::string& command_name,
-                const std::unordered_map<std::string, int>& args = {}) const {
-        const auto it = commands.find(command_name);
-        if (it == commands.end()) {
-            throw std::invalid_argument("Command not found: " + command_name);
+    template<typename T, typename Ret, typename... Args>
+    void register_command(Wrapper<T, Ret, Args...>* wrapper, const std::string& name) {
+        commands.emplace_back(name, wrapper);
+    }
+
+    std::any execute(const std::string& command_name, const ArgList& args = {}) {
+        for (const auto& [name, wrapper] : commands) {
+            if (name == command_name) {
+                return wrapper->execute(args);
+            }
         }
-        return it->second->execute(args);
+        throw std::invalid_argument("Command not found: " + command_name);
+    }
+
+    bool has_command(const std::string& command_name) const {
+        for (const auto& [name, wrapper] : commands) {
+            if (name == command_name) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    size_t command_count() const {
+        return commands.size();
     }
 };
